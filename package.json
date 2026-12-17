@@ -1,17 +1,23 @@
 {
-  "name": "grocery-list",
-  "version": "0.0.0",
+  "name": "grocery-backend",
+  "version": "1.0.0",
   "private": true,
+  "description": "The grocery list API (Express, MongoDB, Mongoose) behind grocery-frontend",
+  "author": "Rick Rieger",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
-    "start": "node ./bin/www"
+    "start": "node ./bin/www",
+    "dev": "node --watch ./bin/www",
+    "test": "node --test"
   },
   "dependencies": {
-    "cookie-parser": "~1.4.4",
-    "cors": "^2.8.5",
-    "debug": "~2.6.9",
-    "express": "~4.16.1",
-    "http-errors": "~1.6.3",
-    "mongoose": "^5.12.14",
-    "morgan": "~1.9.1"
+    "cors": "^2.8.6",
+    "debug": "^2.6.9",
+    "express": "^4.22.3",
+    "http-errors": "^2.0.1",
+    "mongoose": "^9.13.5",
+    "morgan": "^1.12.1"
   }
 }

@@ -1,0 +1,17 @@
+# Render Blueprint: tells Render (render.com) how to run this API.
+# In Render: New > Blueprint, pick this repo. It asks for MONGODB_URI
+# (the MongoDB Atlas connection string), which stays in Render's
+# settings and never goes in the repo.
+services:
+  - type: web
+    name: grocery-backend
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/grocery
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGIN
+        value: https://rickrieger.github.io
