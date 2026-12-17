@@ -1,115 +1,143 @@
 const Grocery = require("../model/Grocery");
 
+// Sends a short message for an error, never the error object itself,
+// which can include database details
+function handleError(res, e) {
+  // an item that breaks the schema's rules (no text)
+  if (e.name === "ValidationError") {
+    return res.status(400).json({ message: Object.values(e.errors)[0].message });
+  }
+  // an id that isn't a MongoDB ObjectId (24 hex characters)
+  if (e.name === "CastError" && e.path === "_id") {
+    return res.status(400).json({ message: "That isn't a valid id" });
+  }
+  console.error(e);
+  res.status(500).json({ message: "Something went wrong on the server" });
+}
+
+// Answers with the item, or 404 when no item has that id
+// (Mongoose returns null for that, which isn't an error)
+function sendGrocery(res, grocery) {
+  if (!grocery) {
+    return res.status(404).json({ message: "No grocery item with that id" });
+  }
+  res.json({ payload: grocery });
+}
+
+// Priority items first (extra credit), then by date: oldest first, or
+// newest first with ?sort=desc
+function listOrder(sort) {
+  return { priority: -1, Date: sort === "desc" ? -1 : 1 };
+}
+
+// Changes one true/false field of an item: { "<field>": true } or false
+function updateFlag(field) {
+  return async function (req, res) {
+    if (typeof req.body[field] !== "boolean") {
+      return res.status(400).json({ message: `Please send ${field}: true or false` });
+    }
+    try {
+      let updatedGrocery = await Grocery.findByIdAndUpdate(
+        req.params.id,
+        { [field]: req.body[field] },
+        { returnDocument: "after" }
+      );
+      sendGrocery(res, updatedGrocery);
+    } catch (e) {
+      handleError(res, e);
+    }
+  };
+}
+
 async function getAllGroceryItems(req, res) {
   try {
-    let allGroceryItems = await Grocery.find({});
+    let allGroceryItems = await Grocery.find({}).sort(listOrder());
     res.json({ payload: allGroceryItems });
   } catch (e) {
-    res.status(500).json({ message: e.message, error: e });
+    handleError(res, e);
   }
 }
 
 async function createGroceryItem(req, res) {
-  console.log(req.body);
   try {
     let createdGroceryItem = new Grocery({
       grocery: req.body.grocery,
+      priority: req.body.priority === true,
     });
     let savedGroceryItem = await createdGroceryItem.save();
     res.json({ payload: savedGroceryItem });
   } catch (e) {
-    res.status(500).json({ message: e.message, error: e });
+    handleError(res, e);
   }
 }
 
+// changes the name of an item (and nothing else)
 async function updateGrocery(req, res) {
+  if (req.body.grocery === undefined) {
+    return res.status(400).json({ message: "Please send a grocery item" });
+  }
   try {
     let updatedGrocery = await Grocery.findByIdAndUpdate(
-      { _id: req.params.id },
-      req.body,
-      {
-        new: true,
-      }
+      req.params.id,
+      { grocery: req.body.grocery },
+      { returnDocument: "after", runValidators: true }
     );
-    res.json({ payload: updatedGrocery });
+    sendGrocery(res, updatedGrocery);
   } catch (e) {
-    res.status(500).json({ message: e.message, error: e });
+    handleError(res, e);
   }
 }
 
-async function updateGroceryPurchased(req, res) {
-  try {
-    let updatedGroceryDone = await Grocery.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true }
-    );
-    res.json({ payload: updatedGroceryDone });
-  } catch (e) {
-    res.status(500).json({ message: e.message, error: e });
-  }
-}
+// { "purchased": true } or false
+const updateGroceryPurchased = updateFlag("purchased");
+
+// extra credit: { "priority": true } or false
+const updateGroceryPriority = updateFlag("priority");
 
 async function deleteGrocery(req, res) {
   try {
-    let deletedGrocery = await Grocery.findByIdAndRemove(req.params.id);
-    res.json({ payload: deletedGrocery });
+    sendGrocery(res, await Grocery.findByIdAndDelete(req.params.id));
   } catch (e) {
-    res.status(500).json({ message: e.message, error: e });
+    handleError(res, e);
   }
 }
 
+// every item, oldest first, or newest first with ?sort=desc
 async function sortGroceryByDate(req, res) {
   try {
-    console.log(req, res)
-    let sort = req.query.sort;
-    let sortOrder = sort === "desc" ? -1 : 1;
-    let foundGrocery = await Grocery.find({}).sort({ Date: sortOrder });
+    let foundGrocery = await Grocery.find({}).sort(listOrder(req.query.sort));
     res.json({ payload: foundGrocery });
   } catch (e) {
-    res.status(500).json({ message: e.message, error: e });
+    handleError(res, e);
   }
 }
 
+// only the purchased items (?isPurchased=true) or the others
+// (?isPurchased=false), newest first when ?sort=desc is added
 async function sortGroceryByPurchased(req, res) {
+  const { isPurchased, sort } = req.query;
+  if (isPurchased !== "true" && isPurchased !== "false") {
+    return res
+      .status(400)
+      .json({ message: "Please send ?isPurchased=true or ?isPurchased=false" });
+  }
   try {
-    
-    let isDone = req.query.isPurchased;
-    let isPurchasedOrder = isDone === "true" ? true : false;
-    let sortByDate = req.query.sort ? req.query.sort : null;
-    let finalSort;
-    if (!sortByDate) {
-      finalSort = null;
-    } else {
-      console.log(sortByDate);
-      finalSort = sortByDate === "asc" ? 1 : -1;
-    }
-    let foundGrocery= await Grocery.find({ purchased: isPurchasedOrder }).sort({
-      Date: finalSort,
-    });
+    let foundGrocery = await Grocery.find({ purchased: isPurchased === "true" }).sort(
+      listOrder(sort)
+    );
     res.json({ payload: foundGrocery });
   } catch (e) {
-    res.status(500).json({ message: e.message, error: e });
+    handleError(res, e);
   }
 }
-
-// async function sortGroceryByPurchased(req, res) {
-//   try {
-//     let isPurchased = req.query.isPurchased;
-//     let isPurchasedOrder = isPurchased === "true" ? true : false;
-//     let foundGrocery = await Grocery.find({ purchased: isPurchasedOrder });
-//     res.json({ payload: foundGrocery });
-//   } catch (e) {
-//     res.status(500).json({ message: e.message, error: e });
-//   }
-// }
 
 module.exports = {
   getAllGroceryItems,
   createGroceryItem,
   updateGrocery,
   updateGroceryPurchased,
+  updateGroceryPriority,
   deleteGrocery,
   sortGroceryByDate,
-  sortGroceryByPurchased
+  sortGroceryByPurchased,
 };

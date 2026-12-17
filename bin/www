@@ -5,8 +5,25 @@
  */
 
 var app = require('../app');
-var debug = require('debug')('grocery-list:server');
+var mongoose = require('mongoose');
+var debug = require('debug')('grocery-backend:server');
 var http = require('http');
+
+/**
+ * Connect to MongoDB. Set MONGODB_URI to use another database.
+ */
+
+var mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/grocery-backend';
+
+mongoose
+  .connect(mongoUri)
+  .then(function () {
+    console.log('MONGODB CONNECTED');
+  })
+  .catch(function (e) {
+    console.error('Could not connect to MongoDB at ' + mongoUri + ': ' + e.message);
+    console.error('Is MongoDB running? Start it, or set MONGODB_URI.');
+  });
 
 /**
  * Get port from environment and store in Express.
